@@ -17,6 +17,12 @@ import (
 	"github.com/pkg/errors"
 )
 
+// mempoolResetGap is the minimum catch-up distance for which the mempool is
+// reset on sync start. Txs pooled that far back are almost certainly mined
+// or invalid against the current chain and only slow the sync down, while
+// resetting on small catch-ups would needlessly discard still pending txs.
+const mempoolResetGap = 100
+
 type Syncer struct {
 	*component.BaseComponent
 
@@ -370,6 +376,13 @@ func (syncer *Syncer) handleSyncStart(msg *message.SyncStart) error {
 	// tx gossip is paused while the block sync is running, so that fetching
 	// and verifying transactions does not slow down the block processing
 	syncer.getCompRequester().TellTo(message.P2PSvc, &message.TxNoticePause{Pause: true})
+
+	// when the node has fallen far behind, the pooled txs are almost
+	// certainly mined or invalid against the current chain and slow the
+	// sync down, so the mempool is cleaned before catching up
+	if msg.TargetNo-bestBlockNo > mempoolResetGap {
+		syncer.getCompRequester().TellTo(message.MemPoolSvc, &message.MemPoolReset{})
+	}
 
 	syncer.finder = newFinder(syncer.ctx, syncer.getCompRequester(), syncer.chain, syncer.syncerCfg)
 	syncer.finder.start()
