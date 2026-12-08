@@ -34,6 +34,6 @@ func (s *TxVerifier) Receive(context actor.Context) {
 				s.mp.Logger.Info().Err(err).Str("txID",enc.ToString(msg.GetHash())).Msg("tx verification failed")
 			}
 		}
-		context.Respond(&message.MemPoolPutRsp{Err: err})
+		context.Respond(&message.MemPoolPutRsp{Err: err, Tx: msg})
 	}
 }
