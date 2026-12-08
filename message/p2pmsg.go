@@ -58,6 +58,12 @@ type NotifyNewTransactions struct {
 	Txs []*types.Tx
 }
 
+// TxNoticePause tells p2p to stop or resume fetching transactions from
+// remote peers. It is sent by the syncer while a block sync is running.
+type TxNoticePause struct {
+	Pause bool
+}
+
 // GetTransactions send types.GetTransactionsRequest to dest peer. The receiving peer will send types.GetTransactionsResponse
 // The actor returns true if sending is successful.
 type GetTransactions struct {

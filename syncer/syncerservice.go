@@ -143,6 +143,9 @@ func (syncer *Syncer) Reset(err error) {
 		syncer.blockFetcher = nil
 		syncer.isRunning = false
 
+		// resume tx gossip which was paused on sync start
+		syncer.getCompRequester().TellTo(message.P2PSvc, &message.TxNoticePause{Pause: false})
+
 		syncer.notifyStop(err)
 
 		syncer.ctx = nil
@@ -367,6 +370,10 @@ func (syncer *Syncer) handleSyncStart(msg *message.SyncStart) error {
 	//TODO BP stop
 	syncer.ctx = types.NewSyncCtx(syncer.GetSeq(), msg.PeerID, msg.TargetNo, bestBlockNo, msg.NotifyC)
 	syncer.isRunning = true
+
+	// tx gossip is paused while the block sync is running, so that fetching
+	// and verifying transactions does not slow down the block processing
+	syncer.getCompRequester().TellTo(message.P2PSvc, &message.TxNoticePause{Pause: true})
 
 	syncer.finder = newFinder(syncer.ctx, syncer.getCompRequester(), syncer.chain, syncer.syncerCfg)
 	syncer.finder.start()

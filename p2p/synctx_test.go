@@ -130,6 +130,72 @@ func Test_syncTxManager_HandleNewTxNotice(t *testing.T) {
 	}
 }
 
+func Test_syncTxManager_NoticePaused(t *testing.T) {
+	logger := log.NewLogger("tt.p2p")
+
+	setup := func(ctrl *gomock.Controller) (*syncTxManager, *p2pmock.MockRemotePeer) {
+		mockPM := p2pmock.NewMockPeerManager(ctrl)
+		mockActor := p2pmock.NewMockActorService(ctrl)
+		mockPeer := p2pmock.NewMockRemotePeer(ctrl)
+		mockPeer.EXPECT().ID().Return(sampleMeta.ID).AnyTimes()
+		mockPeer.EXPECT().Name().Return(sampleMeta.ID.String()).AnyTimes()
+		return newTxSyncManager(nil, mockActor, mockPM, logger), mockPeer
+	}
+
+	waitIdle := func(tm *syncTxManager) {
+		done := make(chan struct{})
+		tm.taskChannel <- func() { close(done) }
+		<-done
+	}
+
+	t.Run("TDropWhilePaused", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		tm, mockPeer := setup(ctrl)
+		tm.Start()
+		tm.setNoticePaused(true)
+
+		data := &types.NewTransactionsNotice{TxHashes: sampleTxs}
+		tm.HandleNewTxNotice(mockPeer, sampleTxIDs, data)
+		waitIdle(tm)
+
+		if len(tm.frontCache) != 0 || tm.txCache.Len() != 0 || tm.toNoticeIdQueue.Len() != 0 {
+			t.Fatalf("paused notice must be dropped: front %d, cache %d, queue %d",
+				len(tm.frontCache), tm.txCache.Len(), tm.toNoticeIdQueue.Len())
+		}
+
+		tm.Stop()
+	})
+
+	t.Run("TFetchAfterResume", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		tm, mockPeer := setup(ctrl)
+		mockMF := p2pmock.NewMockMoFactory(ctrl)
+		mockMO := p2pmock.NewMockMsgOrder(ctrl)
+		mockPeer.EXPECT().MF().Return(mockMF).MinTimes(1)
+		mockPeer.EXPECT().SendMessage(mockMO).MinTimes(1)
+		mockMF.EXPECT().NewMsgRequestOrderWithReceiver(gomock.Any(), p2pcommon.GetTXsRequest, gomock.Any()).Return(mockMO).MinTimes(1)
+		mockMO.EXPECT().GetMsgID().Return(p2pcommon.NewMsgID()).MinTimes(1)
+
+		tm.Start()
+		tm.setNoticePaused(true)
+		tm.setNoticePaused(false)
+
+		data := &types.NewTransactionsNotice{TxHashes: sampleTxs}
+		tm.HandleNewTxNotice(mockPeer, sampleTxIDs, data)
+		waitIdle(tm)
+
+		if len(tm.frontCache) != len(sampleTxIDs) {
+			t.Fatalf("front len %v, want %v", len(tm.frontCache), len(sampleTxIDs))
+		}
+
+		tm.Stop()
+	})
+}
+
 func equalTXIDs(a []types.TxID, b []types.TxID) bool {
 	if len(a) != len(b) {
 		return false
