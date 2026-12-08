@@ -132,6 +132,10 @@ func (sm *syncManager) RetryGetTx(peer p2pcommon.RemotePeer, hashes [][]byte) {
 	sm.tm.retryGetTx(peer.ID(), hashes)
 }
 
+func (sm *syncManager) SetTxNoticePaused(pause bool) {
+	sm.tm.setNoticePaused(pause)
+}
+
 func (sm *syncManager) Summary() map[string]interface{} {
 	type sizes struct {
 		fcSize, qSize int

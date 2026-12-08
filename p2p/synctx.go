@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sort"
+	"sync/atomic"
 	"time"
 
 	"github.com/aergoio/aergo-lib/log"
@@ -35,6 +36,10 @@ type syncTxManager struct {
 	// received notice but not in my mempool
 	frontCache      map[types.TxID]*incomingTxNotice
 	toNoticeIdQueue *list.List
+
+	// noticePaused is set while a block sync is running: tx notices from
+	// remote peers are dropped instead of being fetched
+	noticePaused int32
 
 	taskChannel      chan smTask
 	taskQueryChannel chan smTask
@@ -67,6 +72,21 @@ func newTxSyncManager(sm p2pcommon.SyncManager, actor p2pcommon.ActorService, pm
 		panic("Failed to create p2p tx cache " + err.Error())
 	}
 	return tm
+}
+
+func (tm *syncTxManager) setNoticePaused(pause bool) {
+	var v int32
+	if pause {
+		v = 1
+	}
+	if atomic.SwapInt32(&tm.noticePaused, v) == v {
+		return
+	}
+	if pause {
+		tm.logger.Info().Msg("paused fetching tx notices. block sync started")
+	} else {
+		tm.logger.Info().Msg("resumed fetching tx notices. block sync finished")
+	}
 }
 
 func (tm *syncTxManager) Start() {
@@ -152,6 +172,10 @@ func getIDsBuf(idx int) []types.TxID {
 
 func (tm *syncTxManager) HandleNewTxNotice(peer p2pcommon.RemotePeer, txIDs []types.TxID, data *types.NewTransactionsNotice) {
 	tm.taskChannel <- func() {
+		if atomic.LoadInt32(&tm.noticePaused) != 0 {
+			tm.logger.Debug().Int("txCnt", len(txIDs)).Msg("drop tx notices during block sync")
+			return
+		}
 		peerID := peer.ID()
 		now := time.Now()
 		newComer := addBuf[:0]
@@ -216,6 +240,9 @@ func (tm *syncTxManager) HandleGetTxReq(peer p2pcommon.RemotePeer, msgID p2pcomm
 
 func (tm *syncTxManager) retryGetTx(peerID types.PeerID, hashes [][]byte) {
 	tm.taskChannel <- func() {
+		if atomic.LoadInt32(&tm.noticePaused) != 0 {
+			return
+		}
 		txIDs := make([]types.TxID, len(hashes))
 		for i, hash := range hashes {
 			txIDs[i] = types.ToTxID(hash)
@@ -370,6 +397,9 @@ func (tm *syncTxManager) handleTxReq(remotePeer p2pcommon.RemotePeer, mID p2pcom
 }
 
 func (tm *syncTxManager) refineFrontCache() {
+	if atomic.LoadInt32(&tm.noticePaused) != 0 {
+		return
+	}
 	now := time.Now()
 	expireTime := now.Add(-txQueryTimeout)
 	if tm.toNoticeIdQueue.Len() == 0 { // nothing to resend
