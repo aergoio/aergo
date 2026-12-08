@@ -104,6 +104,10 @@ type MemPoolDelTx struct {
 	Tx *types.Tx
 }
 
+// MemPoolReset is interface of MemPool service for removing all transactions
+type MemPoolReset struct {
+}
+
 // MemPoolDelTxRsp defines struct of result for MemPoolDelTx
 type MemPoolDelTxRsp struct {
 	Err error
