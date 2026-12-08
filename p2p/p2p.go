@@ -264,6 +264,12 @@ func (p2ps *P2P) Receive(context actor.Context) {
 		p2ps.GetTXs(msg.ToWhom, msg.Hashes)
 	case *message.NotifyNewTransactions:
 		p2ps.NotifyNewTX(msg)
+	case *message.MemPoolPutRsp:
+		// the mempool already has this tx: cache it as known so that the
+		// next notice for it does not trigger a redundant GetTXs round trip
+		if msg.Err == types.ErrTxAlreadyInMempool && msg.Tx != nil {
+			p2ps.sm.RegisterTxNotice([]*types.Tx{msg.Tx})
+		}
 	case *message.AddBlockRsp:
 		// do nothing for now. just for prevent deadletter
 

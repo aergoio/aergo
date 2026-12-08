@@ -20,6 +20,7 @@ type MemPoolPut struct {
 // MemPoolPutRsp defines struct of result for MemPoolPut
 type MemPoolPutRsp struct {
 	Err error
+	Tx  *types.Tx
 }
 
 // MemPoolGet is interface of MemPool service for retrieving transactions
