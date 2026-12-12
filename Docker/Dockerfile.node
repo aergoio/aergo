@@ -1,4 +1,5 @@
-FROM debian:stable-slim
+FROM alpine:3.24
+RUN apk add --no-cache libgcc libstdc++
 COPY bin/aergosvr /usr/local/bin/
 COPY lib/* /usr/local/lib/
 COPY conf/* /aergo/
