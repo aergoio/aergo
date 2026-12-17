@@ -244,6 +244,12 @@ func (mp *MemPool) Receive(context actor.Context) {
 		context.Respond(&message.MemPoolDelTxRsp{
 			Err: err,
 		})
+	case *message.MemPoolReset:
+		mp.Lock()
+		removed := mp.length
+		mp.resetAll()
+		mp.Unlock()
+		mp.Info().Int("num", removed).Msg("reset mempool by request")
 	case *message.MemPoolExist:
 		tx := mp.exist(msg.Hash)
 		context.Respond(&message.MemPoolExistRsp{

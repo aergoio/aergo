@@ -205,6 +205,54 @@ func TestListPutRandom(t *testing.T) {
 	}
 }
 
+func TestListFilterByStateNoBalanceDrop(t *testing.T) {
+	initTest(t)
+	defer deinitTest()
+	mpl := newTxList(nil, NewState(0, 1000), dummyMempool)
+	fee.EnableZeroFee()
+
+	// nonces 1,2,3 are ready, 5 is an orphan (gap at 4)
+	mpl.Put(genTx(0, 0, uint64(1), 0))
+	mpl.Put(genTx(0, 0, uint64(2), 0))
+	mpl.Put(genTx(0, 0, uint64(3), 0))
+	mpl.Put(genTx(0, 0, uint64(5), 0))
+
+	// balance did not drop: only the stale-nonce prefix is removed and the
+	// orphan survives without re-validation
+	ret, txs := mpl.FilterByState(NewState(3, 1000))
+	if ret != 0 || mpl.Len() != 0 || len(txs) != 3 || mpl.len() != 1 {
+		t.Error(ret, mpl.Len(), len(txs), mpl.len())
+	}
+	if mpl.list[0].GetBody().GetNonce() != 5 {
+		t.Error("orphan tx should be kept, nonce:", mpl.list[0].GetBody().GetNonce())
+	}
+
+	// the next state nonce makes the orphan ready without removing anything
+	ret, txs = mpl.FilterByState(NewState(4, 1000))
+	if ret != 1 || mpl.Len() != 1 || len(txs) != 0 {
+		t.Error(ret, mpl.Len(), len(txs))
+	}
+}
+
+func TestListFilterByStateBalanceDrop(t *testing.T) {
+	initTest(t)
+	defer deinitTest()
+	mpl := newTxList(nil, NewState(0, 1000), dummyMempool)
+	fee.EnableZeroFee()
+
+	// nonces 1,2,3 are ready, 5 is an orphan which transfers 500
+	mpl.Put(genTx(0, 0, uint64(1), 0))
+	mpl.Put(genTx(0, 0, uint64(2), 0))
+	mpl.Put(genTx(0, 0, uint64(3), 0))
+	mpl.Put(genTx(0, 0, uint64(5), 500))
+
+	// balance dropped below the orphan amount: the orphan must be removed
+	ret, txs := mpl.FilterByState(NewState(3, 100))
+	if ret != 1 || mpl.Len() != 0 || len(txs) != 4 || mpl.len() != 0 {
+		t.Error(ret, mpl.Len(), len(txs), mpl.len())
+	}
+}
+
 func TestListRemoveTx(t *testing.T) {
 	initTest(t)
 	defer deinitTest()

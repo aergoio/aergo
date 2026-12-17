@@ -121,6 +121,18 @@ func (mr *MockSyncManagerMockRecorder) RetryGetTx(arg0, arg1 interface{}) *gomoc
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RetryGetTx", reflect.TypeOf((*MockSyncManager)(nil).RetryGetTx), arg0, arg1)
 }
 
+// SetTxNoticePaused mocks base method
+func (m *MockSyncManager) SetTxNoticePaused(arg0 bool) {
+	m.ctrl.T.Helper()
+	m.ctrl.Call(m, "SetTxNoticePaused", arg0)
+}
+
+// SetTxNoticePaused indicates an expected call of SetTxNoticePaused
+func (mr *MockSyncManagerMockRecorder) SetTxNoticePaused(arg0 interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetTxNoticePaused", reflect.TypeOf((*MockSyncManager)(nil).SetTxNoticePaused), arg0)
+}
+
 // Start mocks base method
 func (m *MockSyncManager) Start() {
 	m.ctrl.T.Helper()

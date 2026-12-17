@@ -143,19 +143,34 @@ func (tl *txList) FilterByState(st *types.State) (int, []types.Transaction) {
 	tl.base = st
 
 	oldCnt := len(tl.list) - tl.ready
+
+	// the list is sorted by nonce, so every tx with a nonce not greater than
+	// the account nonce has already been processed (ErrTxNonceTooLow). a
+	// single binary search finds the first still-valid tx instead of
+	// validating them one by one.
+	cutoff := sort.Search(len(tl.list), func(i int) bool {
+		return tl.list[i].GetBody().GetNonce() > st.Nonce
+	})
+	removed := tl.list[:cutoff]
+
 	var left []types.Transaction
-	removed := tl.list[:0]
-	for i, x := range tl.list {
-		err := x.ValidateWithSenderState(st, system.GetGasPrice(), tl.mp.nextBlockVersion())
-		if err == nil || err == types.ErrTxNonceToohigh {
-			if err != nil && !balCheck {
-				left = append(left, tl.list[i:]...)
-				break
+	if balCheck {
+		// the balance dropped since the last filter, so each tx after the
+		// cutoff must be re-checked against the new balance
+		left = make([]types.Transaction, 0, len(tl.list)-cutoff)
+		gasPrice := system.GetGasPrice()
+		version := tl.mp.nextBlockVersion()
+		for _, x := range tl.list[cutoff:] {
+			if err := x.ValidateWithSenderState(st, gasPrice, version); err == nil || err == types.ErrTxNonceToohigh {
+				left = append(left, x)
+			} else {
+				removed = append(removed, x)
 			}
-			left = append(left, x)
-		} else {
-			removed = append(removed, x)
 		}
+	} else {
+		// the balance did not decrease, so txs that passed the balance check
+		// before are still valid: only the stale-nonce prefix is dropped
+		left = tl.list[cutoff:]
 	}
 
 	tl.list = left

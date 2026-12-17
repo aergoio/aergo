@@ -33,6 +33,10 @@ type SyncManager interface {
 	HandleNewTxNotice(peer RemotePeer, hashes []types.TxID, data *types.NewTransactionsNotice)
 	HandleGetTxReq(peer RemotePeer, msgID MsgID, data *types.GetTransactionsRequest) error
 	RetryGetTx(peer RemotePeer, hashes [][]byte)
+	// SetTxNoticePaused stop or resume fetching txs noticed by remote peers.
+	// It is used to keep the node from wasting resources on tx gossip while
+	// a block sync is running.
+	SetTxNoticePaused(pause bool)
 }
 
 //go:generate sh -c "mockgen github.com/aergoio/aergo/v2/p2p/p2pcommon SyncManager,PeerAccessor | sed -e 's/^package mock_p2pcommon/package p2pmock/g' > ../p2pmock/mock_syncmanager.go"
